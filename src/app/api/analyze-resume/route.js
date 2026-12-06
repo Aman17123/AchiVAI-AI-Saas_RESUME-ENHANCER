@@ -6,6 +6,7 @@ import { createServerSupabaseClient } from "../../../lib/supabaseServer";
 import { FREE_MONTHLY_LIMIT } from "../../../lib/razorpayServer";
 import { analyzeAtsXRay } from "../../../lib/atsEngineSimulator";
 import { verifyGithubRepo } from "../../../lib/githubVerifier";
+import { analyzeResumeAuthenticity } from "../../../lib/aiResumeDetector";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -91,7 +92,8 @@ export async function POST(request) {
       return json({ error: "No file uploaded." }, { status: 400 });
     }
 
-    if (!VALID_TYPES.includes(file.type)) {
+    const isValidExt = /\.(pdf|docx|doc)$/i.test(file.name || "");
+    if (!VALID_TYPES.includes(file.type) && !isValidExt) {
       return json({ error: "Invalid file type. Upload a PDF or DOCX." }, { status: 400 });
     }
 
@@ -102,16 +104,22 @@ export async function POST(request) {
     const fileBuffer = Buffer.from(await file.arrayBuffer());
     const resumeText = await extractText(file, file.type);
 
-    // Parallel analysis: Run ATS X-Ray and LLM analysis concurrently
-    const [atsXRayResult, aiAnalysisResult] = await Promise.allSettled([
+    // Parallel analysis: Run ATS X-Ray, HR Forensics, and LLM analysis concurrently
+    const [atsXRayResult, forensicsResult, aiAnalysisResult] = await Promise.allSettled([
       analyzeAtsXRay(fileBuffer, file.type, file.name),
+      analyzeResumeAuthenticity(resumeText, fileBuffer, file.type, file.name),
       (async () => {
         const prompt = buildAnalysisPrompt({ resumeText, jobDescription });
         const groqKey = process.env.GROQ_API_KEY || (apiKey.startsWith("gsk_") ? apiKey : null);
 
         // 1. Prioritize Groq if groq key is detected (ultra-fast & high reliability)
         if (groqKey) {
-          const groqModels = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"];
+          const groqModels = [
+            "openai/gpt-oss-120b",
+            "openai/gpt-oss-20b",
+            "llama-3.3-70b-versatile",
+            "llama-3.1-8b-instant",
+          ];
           for (const model of groqModels) {
             try {
               const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
@@ -126,6 +134,7 @@ export async function POST(request) {
                   messages: [{ role: "user", content: prompt }],
                   temperature: 0.2,
                 }),
+                signal: AbortSignal.timeout(25000),
               });
 
               if (res.ok) {
@@ -145,7 +154,13 @@ export async function POST(request) {
         const geminiKey = process.env.GEMINI_API_KEY?.startsWith("gsk_") ? null : process.env.GEMINI_API_KEY;
         if (geminiKey) {
           const genAI = new GoogleGenerativeAI(geminiKey);
-          const candidateModels = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-flash-latest"];
+          const candidateModels = [
+            "gemini-2.5-flash",
+            "gemini-2.0-flash",
+            "gemini-3.8-flash",
+            "gemini-3.6-flash",
+            "gemini-flash-latest",
+          ];
           let lastError = null;
 
           for (const modelName of candidateModels) {
@@ -203,6 +218,7 @@ export async function POST(request) {
 
     const analysis = aiAnalysisResult.value;
     const atsXRay = atsXRayResult.status === "fulfilled" ? atsXRayResult.value : null;
+    const detForensics = forensicsResult.status === "fulfilled" ? forensicsResult.value : null;
 
     // Run GitHub Proof-of-Work Verifier if URL provided
     let powVerification = null;
@@ -218,6 +234,30 @@ export async function POST(request) {
       }
     }
 
+    // Merge deterministic stylometry + LLM aiAuthenticity into hrForensics
+    const llmAuth = analysis.aiAuthenticity || {};
+    const detScore = detForensics?.deterministicAiScore ?? 30;
+    const llmScore = typeof llmAuth.aiProbabilityScore === "number" ? llmAuth.aiProbabilityScore : detScore;
+    const blendedAiScore = Math.max(0, Math.min(100, Math.round(detScore * 0.45 + llmScore * 0.55)));
+    const aiLikelihood =
+      blendedAiScore >= 65 ? "High" : blendedAiScore >= 38 ? "Moderate" : "Low";
+
+    const hrForensics = {
+      aiProbabilityScore: blendedAiScore,
+      humanAuthenticityScore: 100 - blendedAiScore,
+      aiGeneratedLikelihood: aiLikelihood,
+      hrVerdict:
+        llmAuth.hrVerdict ||
+        (aiLikelihood === "High"
+          ? "Strong signs of LLM-generated phrasing and uniform bullet structure. Recommend technical probing."
+          : aiLikelihood === "Moderate"
+          ? "Mix of authentic details and polished AI-assisted phrasing."
+          : "Writing style appears largely human-authored with concrete personal specifics."),
+      flaggedSentences: Array.isArray(llmAuth.flaggedSentences) ? llmAuth.flaggedSentences : [],
+      hrScreeningQuestions: Array.isArray(llmAuth.hrScreeningQuestions) ? llmAuth.hrScreeningQuestions : [],
+      stylometry: detForensics,
+    };
+
     // Record usage for free users so the quota actually counts.
     if (!isPremium) {
       await supabase
@@ -230,8 +270,10 @@ export async function POST(request) {
       jobDescription,
       githubUrl,
       resumeRawSnippet: resumeText.slice(0, 1000),
+      resumeFullText: resumeText.slice(0, 15000),
       atsXRay,
       powVerification,
+      hrForensics,
       plan: isPremium ? "premium" : "free",
     });
   } catch (err) {

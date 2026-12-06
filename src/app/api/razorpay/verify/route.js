@@ -57,7 +57,6 @@ export async function POST(request) {
           plan: "premium",
           status: "active",
           razorpay_subscription_id: paymentId,
-          updated_at: new Date().toISOString(),
         },
         { onConflict: "user_id" }
       );

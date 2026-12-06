@@ -7,13 +7,46 @@ export async function verifyGithubRepo(githubUrl, resumeText = "", candidateSkil
     return null;
   }
 
-  const cleanUrl = githubUrl.trim().replace(/\/$/, "");
-  const match = cleanUrl.match(/github\.com\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)/i) ||
+  const cleanUrl = githubUrl.trim().split(/[?#]/)[0].replace(/\/+$/, "");
+  let match =
+    cleanUrl.match(/github\.com\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)/i) ||
     cleanUrl.match(/^([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)$/);
+
+  const headers = {
+    Accept: "application/vnd.github.v3+json",
+    "User-Agent": "AchiVAI-Resume-ProofOfWork-Engine",
+  };
+  if (process.env.GITHUB_TOKEN) {
+    headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  }
+
+  // If user provided a GitHub profile URL (e.g. https://github.com/username),
+  // automatically pick their most recently updated public repository.
+  if (!match) {
+    const profileMatch = cleanUrl.match(/github\.com\/([a-zA-Z0-9_.-]+)$/i);
+    if (profileMatch) {
+      const username = profileMatch[1];
+      try {
+        const reposRes = await fetch(
+          `https://api.github.com/users/${username}/repos?sort=updated&per_page=10`,
+          { headers, cache: "no-store", signal: AbortSignal.timeout(10000) }
+        );
+        if (reposRes.ok) {
+          const repos = await reposRes.json();
+          const chosen = Array.isArray(repos)
+            ? repos.find((r) => !r.fork) || repos[0]
+            : null;
+          if (chosen?.name) {
+            match = [cleanUrl, username, chosen.name];
+          }
+        }
+      } catch {}
+    }
+  }
 
   if (!match) {
     return {
-      error: "Invalid GitHub repository URL. Format should be: https://github.com/owner/repository",
+      error: "Invalid GitHub URL. Use https://github.com/owner/repository or https://github.com/username",
       url: githubUrl,
       verifiedSkills: [],
       unverifiedSkills: [],
@@ -25,19 +58,12 @@ export async function verifyGithubRepo(githubUrl, resumeText = "", candidateSkil
   const repo = match[2].replace(/\.git$/i, "");
   const repoFullName = `${owner}/${repo}`;
 
-  const headers = {
-    Accept: "application/vnd.github.v3+json",
-    "User-Agent": "AchiVAI-Resume-ProofOfWork-Engine",
-  };
-  if (process.env.GITHUB_TOKEN) {
-    headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
-  }
-
   try {
     // 1. Fetch Repository Metadata
     const repoRes = await fetch(`https://api.github.com/repos/${owner}/${repo}`, {
       headers,
       cache: "no-store",
+      signal: AbortSignal.timeout(10000),
     });
 
     if (repoRes.status === 404) {
@@ -70,85 +96,88 @@ export async function verifyGithubRepo(githubUrl, resumeText = "", candidateSkil
     }
 
     const repoData = await repoRes.json();
+    const branch = repoData.default_branch || "HEAD";
 
-    // 2. Fetch Languages Breakdown
+    // 2. Fetch Languages, Root Tree, and Recent Commits in parallel
     let languages = {};
-    try {
-      const langRes = await fetch(
-        `https://api.github.com/repos/${owner}/${repo}/languages`,
-        { headers, cache: "no-store" }
-      );
-      if (langRes.ok) languages = await langRes.json();
-    } catch {}
-
-    // 3. Inspect Manifests & Project Tree
     let detectedPackages = new Set();
     let detectedFiles = new Set();
-
-    // Check root contents
-    try {
-      const contentsRes = await fetch(
-        `https://api.github.com/repos/${owner}/${repo}/contents`,
-        { headers, cache: "no-store" }
-      );
-      if (contentsRes.ok) {
-        const contents = await contentsRes.json();
-        if (Array.isArray(contents)) {
-          contents.forEach((c) => detectedFiles.add(c.name.toLowerCase()));
-        }
-      }
-    } catch {}
-
-    // Inspect package.json if present
-    if (detectedFiles.has("package.json")) {
-      try {
-        const pkgRes = await fetch(
-          `https://raw.githubusercontent.com/${owner}/${repo}/HEAD/package.json`,
-          { headers, cache: "no-store" }
-        );
-        if (pkgRes.ok) {
-          const pkg = await pkgRes.json();
-          const allDeps = {
-            ...(pkg.dependencies || {}),
-            ...(pkg.devDependencies || {}),
-          };
-          Object.keys(allDeps).forEach((dep) => detectedPackages.add(dep.toLowerCase()));
-        }
-      } catch {}
-    }
-
-    // Inspect requirements.txt if present
-    if (detectedFiles.has("requirements.txt")) {
-      try {
-        const reqRes = await fetch(
-          `https://raw.githubusercontent.com/${owner}/${repo}/HEAD/requirements.txt`,
-          { headers, cache: "no-store" }
-        );
-        if (reqRes.ok) {
-          const text = await reqRes.text();
-          text
-            .split("\n")
-            .map((l) => l.trim().split(/[=><]/)[0].trim().toLowerCase())
-            .filter(Boolean)
-            .forEach((dep) => detectedPackages.add(dep));
-        }
-      } catch {}
-    }
-
-    // 4. Fetch recent commits to extract development activity
     let commitMessages = [];
-    try {
-      const commitsRes = await fetch(
-        `https://api.github.com/repos/${owner}/${repo}/commits?per_page=10`,
-        { headers, cache: "no-store" }
-      );
-      if (commitsRes.ok) {
-        const commits = await commitsRes.json();
-        if (Array.isArray(commits)) {
-          commitMessages = commits.map((c) => c.commit?.message?.toLowerCase() || "");
-        }
+
+    const [langResult, contentsResult, commitsResult] = await Promise.allSettled([
+      fetch(`https://api.github.com/repos/${owner}/${repo}/languages`, {
+        headers,
+        cache: "no-store",
+        signal: AbortSignal.timeout(10000),
+      }),
+      fetch(`https://api.github.com/repos/${owner}/${repo}/contents`, {
+        headers,
+        cache: "no-store",
+        signal: AbortSignal.timeout(10000),
+      }),
+      fetch(`https://api.github.com/repos/${owner}/${repo}/commits?per_page=10`, {
+        headers,
+        cache: "no-store",
+        signal: AbortSignal.timeout(10000),
+      }),
+    ]);
+
+    if (langResult.status === "fulfilled" && langResult.value.ok) {
+      languages = await langResult.value.json();
+    }
+
+    if (contentsResult.status === "fulfilled" && contentsResult.value.ok) {
+      const contents = await contentsResult.value.json();
+      if (Array.isArray(contents)) {
+        contents.forEach((c) => detectedFiles.add(c.name.toLowerCase()));
       }
-    } catch {}
+    }
+
+    if (commitsResult.status === "fulfilled" && commitsResult.value.ok) {
+      const commits = await commitsResult.value.json();
+      if (Array.isArray(commits)) {
+        commitMessages = commits.map((c) => c.commit?.message?.toLowerCase() || "");
+      }
+    }
+
+    // 3. Inspect Manifests in parallel (package.json, requirements.txt)
+    const manifestFetches = [];
+    if (detectedFiles.has("package.json")) {
+      manifestFetches.push(
+        fetch(`https://raw.githubusercontent.com/${owner}/${repo}/${branch}/package.json`, {
+          headers,
+          cache: "no-store",
+          signal: AbortSignal.timeout(10000),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((pkg) => {
+            if (!pkg) return;
+            const allDeps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) };
+            Object.keys(allDeps).forEach((dep) => detectedPackages.add(dep.toLowerCase()));
+          })
+          .catch(() => {})
+      );
+    }
+    if (detectedFiles.has("requirements.txt")) {
+      manifestFetches.push(
+        fetch(`https://raw.githubusercontent.com/${owner}/${repo}/${branch}/requirements.txt`, {
+          headers,
+          cache: "no-store",
+          signal: AbortSignal.timeout(10000),
+        })
+          .then((r) => (r.ok ? r.text() : null))
+          .then((text) => {
+            if (!text) return;
+            text
+              .split("\n")
+              .map((l) => l.trim().split(/[=><~!\[]/)[0].trim().toLowerCase())
+              .filter(Boolean)
+              .forEach((dep) => detectedPackages.add(dep));
+          })
+          .catch(() => {})
+      );
+    }
+    await Promise.allSettled(manifestFetches);
 
     // 5. Cross-Verification of Skills
     // Knowledge Base of Tech Indicators
@@ -275,7 +304,7 @@ export async function verifyGithubRepo(githubUrl, resumeText = "", candidateSkil
     // Collect skills mentioned in the candidate's resume or matched keywords
     const candidateSkillsLower = [
       ...candidateSkills,
-      ...(resumeText.match(/\b(React|Next\.js|TypeScript|Tailwind|Node\.js|Docker|Python|FastAPI|Supabase|MongoDB|PostgreSQL|Redis|Prisma|Jest|Git)\b/gi) || []),
+      ...(resumeText.match(/\b(React|Next\.js|TypeScript|Tailwind(?:\s*CSS)?|Node\.js|Docker|Python|FastAPI|Supabase|MongoDB|PostgreSQL|Redis|Prisma|Jest|Git)\b/gi) || []),
     ].map((s) => s.toLowerCase());
 
     const uniqueCandidateSkills = Array.from(new Set(candidateSkillsLower));
@@ -284,9 +313,11 @@ export async function verifyGithubRepo(githubUrl, resumeText = "", candidateSkil
     const unverifiedSkills = [];
 
     SKILL_RULES.forEach((rule) => {
+      const skillLower = rule.skill.toLowerCase();
+      const baseSkill = skillLower.split(/[\s/]+/)[0];
       const isClaimed =
-        uniqueCandidateSkills.some((s) => s.includes(rule.skill.toLowerCase())) ||
-        new RegExp(`\\b${rule.skill}\\b`, "i").test(resumeText);
+        uniqueCandidateSkills.some((s) => s.includes(skillLower) || s.includes(baseSkill)) ||
+        new RegExp(`\\b${baseSkill.replace(/\./g, "\\.")}\\b`, "i").test(resumeText);
 
       const hasProof = rule.check();
 

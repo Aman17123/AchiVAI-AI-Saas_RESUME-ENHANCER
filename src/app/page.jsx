@@ -7,6 +7,7 @@ import "./globals.css";
 
 // Below-the-fold components dynamic imports (code-splitting)
 const HowItWorksSection = dynamic(() => import("./_component/HowItWorksSection"));
+const AdvancedSuiteSection = dynamic(() => import("./_component/AdvancedSuiteSection"));
 const ResumeHighlight = dynamic(() => import("./_component/ResumeHighlight"), { ssr: false });
 const HeroResumeSection = dynamic(() => import("./_component/HeroResumeSection"));
 const UploadSection = dynamic(() => import("./_component/Mid"));
@@ -23,6 +24,7 @@ export default function HomePage() {
       <Navbar />    
       <Hero />
       <HowItWorksSection />
+      <AdvancedSuiteSection />
       <ResumeHighlight />
       <HeroResumeSection />
       <UploadSection />

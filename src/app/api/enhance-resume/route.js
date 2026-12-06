@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request) {
   try {
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return NextResponse.json({ error: "AI service is not configured." }, { status: 500 });
     }
@@ -49,7 +49,7 @@ Return ONLY the improved summary text, no explanations or labels.`,
     let lastError = null;
 
     if (groqKey) {
-      for (const model of ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]) {
+      for (const model of ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant"]) {
         try {
           const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
             method: "POST",
@@ -63,6 +63,7 @@ Return ONLY the improved summary text, no explanations or labels.`,
               temperature: 0.7,
               max_tokens: 400,
             }),
+            signal: AbortSignal.timeout(20000),
           });
           if (res.ok) {
             const data = await res.json();
@@ -75,9 +76,16 @@ Return ONLY the improved summary text, no explanations or labels.`,
       }
     }
 
-    if (!enhanced && !apiKey.startsWith("gsk_")) {
-      const genAI = new GoogleGenerativeAI(apiKey);
-      const candidateModels = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-flash-latest"];
+    const geminiKey = process.env.GEMINI_API_KEY?.startsWith("gsk_") ? null : process.env.GEMINI_API_KEY;
+    if (!enhanced && geminiKey) {
+      const genAI = new GoogleGenerativeAI(geminiKey);
+      const candidateModels = [
+        "gemini-2.5-flash",
+        "gemini-2.0-flash",
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+        "gemini-flash-latest",
+      ];
 
       for (const modelName of candidateModels) {
         try {

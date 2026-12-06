@@ -53,7 +53,6 @@ export async function POST(request) {
               plan: "premium",
               status: "active",
               razorpay_subscription_id: payment?.id || null,
-              updated_at: new Date().toISOString(),
             },
             { onConflict: "user_id" }
           );
@@ -62,7 +61,7 @@ export async function POST(request) {
       case "payment.failed":
       case "payment.refunded":
         await getSupabaseAdmin().from("subscriptions")
-          .update({ status: "inactive", updated_at: new Date().toISOString() })
+          .update({ status: "inactive" })
           .eq("user_id", userId);
         break;
     }

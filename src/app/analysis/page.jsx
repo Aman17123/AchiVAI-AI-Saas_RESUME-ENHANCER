@@ -6,67 +6,90 @@ import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   XCircle,
-  Lightbulb,
   ArrowLeft,
+  ArrowUpRight,
   RotateCcw,
   TrendingUp,
   ScanSearch,
   Terminal,
   GitBranch,
+  GitFork,
+  Star,
   ShieldCheck,
   AlertTriangle,
   ExternalLink,
-  FileCode,
   Layers,
-  Cpu,
   Check,
   Copy,
-  Info,
   Sparkles,
+  FileCheck2,
+  Code2,
+  Wand2,
+  UserCheck,
+  ShieldAlert,
+  Send,
+  FileText,
+  ArrowRight,
 } from "lucide-react";
 import Navbar from "../_component/Navbar";
 
-function ScoreRing({ score, label = "ATS Score", size = 160 }) {
+function ScoreRing({ score, label = "ATS Match", size = 140 }) {
   const r = 54;
   const circumference = 2 * Math.PI * r;
   const safeScore = Math.max(0, Math.min(100, Math.round(score || 0)));
   const filled = (safeScore / 100) * circumference;
 
-  const color =
-    safeScore >= 80 ? "#22c55e" : safeScore >= 60 ? "#eab308" : "#ef4444";
+  const strokeColor =
+    safeScore >= 80 ? "#10b981" : safeScore >= 60 ? "#f59e0b" : "#f43f5e";
+  const badgeClasses =
+    safeScore >= 80
+      ? "bg-emerald-50 text-emerald-700 border-emerald-200/80"
+      : safeScore >= 60
+      ? "bg-amber-50 text-amber-700 border-amber-200/80"
+      : "bg-rose-50 text-rose-700 border-rose-200/80";
   const statusLabel =
-    safeScore >= 80 ? "Excellent" : safeScore >= 60 ? "Moderate" : "At Risk";
+    safeScore >= 80 ? "Strong Fit" : safeScore >= 60 ? "Moderate" : "Needs Work";
 
   return (
-    <div className="relative flex flex-col items-center justify-center" style={{ width: size, height: size }}>
-      <svg viewBox="0 0 128 128" className="w-full h-full -rotate-90">
-        <circle
-          cx="64"
-          cy="64"
-          r={r}
-          fill="none"
-          stroke="#e2e8f0"
-          strokeWidth="11"
-        />
-        <circle
-          cx="64"
-          cy="64"
-          r={r}
-          fill="none"
-          stroke={color}
-          strokeWidth="11"
-          strokeLinecap="round"
-          strokeDasharray={`${filled} ${circumference - filled}`}
-          className="transition-all duration-1000 ease-out"
-        />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-3xl font-extrabold text-slate-900 tracking-tight">{safeScore}</span>
-        <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">{label}</span>
+    <div className="flex flex-col items-center shrink-0">
+      <div
+        className="relative flex items-center justify-center"
+        style={{ width: size, height: size }}
+      >
+        <svg viewBox="0 0 128 128" className="w-full h-full -rotate-90 block">
+          <circle
+            cx="64"
+            cy="64"
+            r={r}
+            fill="none"
+            stroke="#f4f4f5"
+            strokeWidth="9"
+          />
+          <circle
+            cx="64"
+            cy="64"
+            r={r}
+            fill="none"
+            stroke={strokeColor}
+            strokeWidth="9"
+            strokeLinecap={safeScore > 0 ? "round" : "butt"}
+            strokeDasharray={circumference}
+            strokeDashoffset={circumference - filled}
+            className="transition-all duration-1000 ease-out"
+          />
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+          <span className="font-[family-name:var(--font-geist-mono)] tabular-nums text-[34px] leading-none font-bold text-zinc-950 tracking-tight">
+            {safeScore}
+          </span>
+          <span className="text-[10px] font-medium text-zinc-500 uppercase tracking-widest mt-1.5 leading-none">
+            {label}
+          </span>
+        </div>
       </div>
+
       <span
-        className="absolute -bottom-1 left-1/2 -translate-x-1/2 text-[11px] font-bold px-2.5 py-0.5 rounded-full text-white shadow-sm"
-        style={{ backgroundColor: color }}
+        className={`mt-2.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full border whitespace-nowrap ${badgeClasses}`}
       >
         {statusLabel}
       </span>
@@ -85,7 +108,7 @@ export default function AnalysisPage() {
     }
   });
 
-  const [activeTab, setActiveTab] = useState("overview"); // "overview" | "xray" | "pow"
+  const [activeTab, setActiveTab] = useState("overview"); // "overview" | "xray" | "pow" | "hr" | "tailor"
   const [streamMode, setStreamMode] = useState("linear"); // "linear" | "spatial"
   const [copiedStream, setCopiedStream] = useState(false);
 
@@ -94,6 +117,12 @@ export default function AnalysisPage() {
   const [repoInput, setRepoInput] = useState(result?.githubUrl || "");
   const [isVerifyingRepo, setIsVerifyingRepo] = useState(false);
   const [repoError, setRepoError] = useState("");
+
+  // Auto-Tailor state
+  const [tailorData, setTailorData] = useState(result?.tailoredOutput || null);
+  const [isTailoring, setIsTailoring] = useState(false);
+  const [tailorError, setTailorError] = useState("");
+  const [copiedKey, setCopiedKey] = useState("");
 
   useEffect(() => {
     if (!result) router.replace("/upload");
@@ -126,8 +155,11 @@ export default function AnalysisPage() {
       if (!res.ok) throw new Error(data.error || "Failed to inspect repository.");
 
       setPowData(data);
-      // Persist in session storage
-      const updatedResult = { ...result, powVerification: data, githubUrl: repoInput.trim() };
+      const updatedResult = {
+        ...result,
+        powVerification: data,
+        githubUrl: repoInput.trim(),
+      };
       setResult(updatedResult);
       sessionStorage.setItem("achivai_result", JSON.stringify(updatedResult));
     } catch (err) {
@@ -137,18 +169,69 @@ export default function AnalysisPage() {
     }
   };
 
-  const copyToClipboard = (text) => {
+  const copyToClipboard = (text, key = "stream") => {
     navigator.clipboard.writeText(text);
-    setCopiedStream(true);
-    setTimeout(() => setCopiedStream(false), 2000);
+    if (key === "stream") {
+      setCopiedStream(true);
+      setTimeout(() => setCopiedStream(false), 2000);
+    } else {
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(""), 2000);
+    }
+  };
+
+  const handleAutoTailor = async () => {
+    setActiveTab("tailor");
+    if (tailorData) return;
+
+    setIsTailoring(true);
+    setTailorError("");
+    try {
+      const res = await fetch("/api/tailor-resume", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          resumeText: result?.resumeFullText || result?.resumeRawSnippet || "",
+          jobDescription: result?.jobDescription || "",
+          missingKeywords: result?.missingKeywords || [],
+          suggestedRole: result?.suggestedRole || "",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Auto-tailor failed.");
+
+      setTailorData(data);
+      const updatedResult = { ...result, tailoredOutput: data };
+      setResult(updatedResult);
+      sessionStorage.setItem("achivai_result", JSON.stringify(updatedResult));
+      if (data.tailoredResume) {
+        sessionStorage.setItem(
+          "achivai_tailored_resume",
+          JSON.stringify(data.tailoredResume)
+        );
+      }
+    } catch (err) {
+      setTailorError(err.message || "Failed to tailor resume.");
+    } finally {
+      setIsTailoring(false);
+    }
+  };
+
+  const openTailoredInBuilder = (templateId) => {
+    if (!tailorData?.tailoredResume) return;
+    sessionStorage.setItem(
+      "achivai_tailored_resume",
+      JSON.stringify(tailorData.tailoredResume)
+    );
+    router.push(`/template/${templateId}?tailored=1`);
   };
 
   if (!result) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="flex items-center gap-3 text-slate-500">
-          <div className="w-8 h-8 border-4 border-slate-300 border-t-blue-500 rounded-full animate-spin"></div>
-          <p>Loading analysis...</p>
+      <div className="min-h-screen bg-[#FAFAFB] flex items-center justify-center font-[family-name:var(--font-geist-sans)]">
+        <div className="flex items-center gap-3 text-zinc-500 text-sm">
+          <div className="w-5 h-5 border-2 border-zinc-300 border-t-zinc-900 rounded-full animate-spin" />
+          <span>Loading analysis report...</span>
         </div>
       </div>
     );
@@ -156,247 +239,397 @@ export default function AnalysisPage() {
 
   const matched = result.matchedKeywords || [];
   const missing = result.missingKeywords || [];
+  const totalKeywords = matched.length + missing.length;
+  const keywordMatchPct =
+    totalKeywords > 0 ? Math.round((matched.length / totalKeywords) * 100) : 0;
+
   const xray = result.atsXRay || null;
-  const mriScore = xray?.mriScore || 85;
-  const powScore = powData?.powScore || 0;
+  const mriScore = xray?.mriScore ?? 85;
+  const powScore = powData?.powScore ?? 0;
+  const hr = result.hrForensics || null;
+  const hrAiProb = hr?.aiProbabilityScore ?? 25;
+  const hrLikelihood = hr?.aiGeneratedLikelihood || "Low";
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20">
-      <Navbar logoColor="#021F81" buttonColor="#021F81" scrollBgColor="rgba(255,255,255,0.95)" />
+    <div className="min-h-screen bg-[#FAFAFB] text-zinc-900 pb-24 font-[family-name:var(--font-geist-sans)] antialiased">
+      <Navbar
+        logoColor="#021F81"
+        buttonColor="#021F81"
+        scrollBgColor="rgba(255,255,255,0.92)"
+      />
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-12 pt-28">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-28 pb-12">
+        {/* Top Breadcrumb & Status */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
           <button
             onClick={() => router.push("/upload")}
-            className="flex items-center gap-2 text-sm text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 text-xs font-medium text-zinc-500 hover:text-zinc-950 transition-colors cursor-pointer w-fit"
           >
-            <ArrowLeft className="h-4 w-4" /> Analyze another resume
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Analyze another resume</span>
           </button>
 
-          <div className="flex items-center gap-2">
-            <span className="text-xs bg-blue-100 text-blue-800 font-semibold px-2.5 py-1 rounded-md border border-blue-200">
-              Deterministic + AI Hybrid Report
-            </span>
+          <div className="inline-flex items-center gap-2 text-[11px] font-medium text-zinc-600 bg-white border border-zinc-200/80 px-3 py-1 rounded-full shadow-2xs w-fit">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            <span>Hybrid ATS &amp; Code Verification Report</span>
           </div>
         </div>
 
-        {/* Master Score Banner */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 mb-8">
-          <div className="flex flex-col lg:flex-row items-center justify-between gap-8">
-            <div className="flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
-              <ScoreRing score={result.atsScore} label="AI Match" />
+        {/* Master Summary Card */}
+        <section className="bg-white rounded-2xl border border-zinc-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-6 sm:p-8 mb-6">
+          <div className="flex flex-col md:flex-row items-center md:items-start gap-6 md:gap-8">
+            <ScoreRing score={result.atsScore} label="ATS Match" />
 
-              <div className="space-y-1.5 max-w-xl">
-                {result.suggestedRole && (
-                  <p className="text-xs font-bold tracking-wider text-blue-600 uppercase">
-                    Target Role: {result.suggestedRole}
-                  </p>
+            <div className="flex-1 min-w-0 space-y-2.5 text-center md:text-left">
+              {result.suggestedRole && (
+                <p className="font-[family-name:var(--font-geist-mono)] text-[11px] font-medium tracking-wider text-[#021F81] uppercase">
+                  Target Role · {result.suggestedRole}
+                </p>
+              )}
+              <h1 className="text-2xl sm:text-3xl font-semibold text-zinc-950 tracking-[-0.02em] leading-tight">
+                Resume Integrity &amp; ATS Audit
+              </h1>
+              <p className="text-sm sm:text-[15px] text-zinc-600 leading-relaxed max-w-3xl">
+                {result.feedback ||
+                  "Multi-layer evaluation across keyword alignment, binary stream readability, and repository verification."}
+              </p>
+
+              {/* Clean Inline Signals */}
+              <div className="flex flex-wrap items-center justify-center md:justify-start gap-2 pt-1">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md bg-zinc-50 text-zinc-700 border border-zinc-200/80">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  <span className="font-[family-name:var(--font-geist-mono)] tabular-nums">
+                    {matched.length}
+                  </span>{" "}
+                  matched
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md bg-zinc-50 text-zinc-700 border border-zinc-200/80">
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                  <span className="font-[family-name:var(--font-geist-mono)] tabular-nums">
+                    {missing.length}
+                  </span>{" "}
+                  missing
+                </span>
+                {xray && (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md bg-zinc-50 text-zinc-700 border border-zinc-200/80">
+                    <ScanSearch className="h-3.5 w-3.5 text-zinc-500" />
+                    MRI{" "}
+                    <span className="font-[family-name:var(--font-geist-mono)] tabular-nums">
+                      {mriScore}%
+                    </span>
+                  </span>
                 )}
-                <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-                  Resume Integrity & ATS Evaluation
-                </h1>
-                <p className="text-sm text-slate-600 leading-relaxed">
-                  {result.feedback || "Multi-layer evaluation generated across semantic relevance, deterministic parsing, and code verification."}
-                </p>
-
-                {/* Score Pills */}
-                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-2">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                    <span>{matched.length} Matched Skills</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-200">
-                    <XCircle className="h-3.5 w-3.5 text-rose-600" />
-                    <span>{missing.length} Missing Signals</span>
-                  </div>
-                  {xray && (
-                    <div className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200">
-                      <ScanSearch className="h-3.5 w-3.5 text-indigo-600" />
-                      <span>MRI: {mriScore}% Machine Readable</span>
-                    </div>
-                  )}
-                  {powData && !powData.error && (
-                    <div className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-                      <ShieldCheck className="h-3.5 w-3.5 text-amber-600" />
-                      <span>PoW: {powScore}% Grounded</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Quick Metrics Bar on Right */}
-            <div className="w-full lg:w-auto flex lg:flex-col sm:flex-row justify-around gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
-              <div>
-                <p className="text-[11px] font-semibold text-slate-500 uppercase">Readability (MRI)</p>
-                <p className={`text-xl font-bold ${mriScore >= 80 ? "text-emerald-600" : mriScore >= 60 ? "text-amber-600" : "text-rose-600"}`}>
-                  {mriScore}%
-                </p>
-              </div>
-              <div className="border-t lg:border-t-0 sm:border-l lg:border-l-0 border-slate-200 pt-2 lg:pt-0 sm:pl-4 lg:pl-0">
-                <p className="text-[11px] font-semibold text-slate-500 uppercase">Proof of Work</p>
-                <p className={`text-xl font-bold ${powData ? (powScore >= 70 ? "text-emerald-600" : "text-amber-600") : "text-slate-400"}`}>
-                  {powData ? `${powScore}%` : "Not Linked"}
-                </p>
-              </div>
-              <div className="border-t lg:border-t-0 sm:border-l lg:border-l-0 border-slate-200 pt-2 lg:pt-0 sm:pl-4 lg:pl-0">
-                <p className="text-[11px] font-semibold text-slate-500 uppercase">Plan</p>
-                <p className="text-xl font-bold text-slate-800 capitalize">
-                  {result.plan || "Free"}
-                </p>
+                {powData && !powData.error && (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md bg-zinc-50 text-zinc-700 border border-zinc-200/80">
+                    <ShieldCheck className="h-3.5 w-3.5 text-zinc-500" />
+                    PoW{" "}
+                    <span className="font-[family-name:var(--font-geist-mono)] tabular-nums">
+                      {powScore}%
+                    </span>
+                  </span>
+                )}
+                <button
+                  onClick={handleAutoTailor}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-md bg-[#021F81] hover:bg-[#0329a6] text-white transition-colors cursor-pointer"
+                >
+                  <Wand2 className="h-3.5 w-3.5" />
+                  <span>1-Click Auto-Tailor</span>
+                </button>
               </div>
             </div>
           </div>
+
+          {/* Aligned 3-Column KPI Footer */}
+          <div className="mt-6 pt-5 border-t border-zinc-100 grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="flex items-center justify-between px-4 py-3 rounded-xl bg-zinc-50/80 border border-zinc-200/70">
+              <span className="text-xs font-medium text-zinc-500 uppercase tracking-wider">
+                Readability (MRI)
+              </span>
+              <span
+                className={`font-[family-name:var(--font-geist-mono)] tabular-nums text-base font-semibold ${
+                  mriScore >= 80
+                    ? "text-emerald-600"
+                    : mriScore >= 60
+                    ? "text-amber-600"
+                    : "text-rose-600"
+                }`}
+              >
+                {mriScore}%
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between px-4 py-3 rounded-xl bg-zinc-50/80 border border-zinc-200/70">
+              <span className="text-xs font-medium text-zinc-500 uppercase tracking-wider">
+                Proof of Work
+              </span>
+              <span
+                className={`font-[family-name:var(--font-geist-mono)] tabular-nums text-base font-semibold ${
+                  powData && !powData.error
+                    ? powScore >= 70
+                      ? "text-emerald-600"
+                      : "text-amber-600"
+                    : "text-zinc-400"
+                }`}
+              >
+                {powData && !powData.error ? `${powScore}%` : "Not Linked"}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between px-4 py-3 rounded-xl bg-zinc-50/80 border border-zinc-200/70">
+              <span className="text-xs font-medium text-zinc-500 uppercase tracking-wider">
+                Plan Tier
+              </span>
+              <span className="text-sm font-semibold text-zinc-900 capitalize">
+                {result.plan || "Free"}
+              </span>
+            </div>
+          </div>
+        </section>
+
+        {/* Segmented Navigation */}
+        <div className="mb-8 flex items-center justify-between gap-4 overflow-x-auto pb-1">
+          <div className="inline-flex items-center p-1 rounded-xl bg-zinc-200/60 border border-zinc-200/80">
+            <button
+              onClick={() => setActiveTab("overview")}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
+                activeTab === "overview"
+                  ? "bg-white text-zinc-950 shadow-xs"
+                  : "text-zinc-600 hover:text-zinc-950"
+              }`}
+            >
+              <TrendingUp className="h-3.5 w-3.5" />
+              <span>Overview &amp; Keywords</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab("xray")}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
+                activeTab === "xray"
+                  ? "bg-white text-zinc-950 shadow-xs"
+                  : "text-zinc-600 hover:text-zinc-950"
+              }`}
+            >
+              <ScanSearch className="h-3.5 w-3.5" />
+              <span>ATS Parser X-Ray</span>
+              <span className="font-[family-name:var(--font-geist-mono)] text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-600 border border-zinc-200/70">
+                MRI
+              </span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab("pow")}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
+                activeTab === "pow"
+                  ? "bg-white text-zinc-950 shadow-xs"
+                  : "text-zinc-600 hover:text-zinc-950"
+              }`}
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>Proof of Work</span>
+              <span className="font-[family-name:var(--font-geist-mono)] text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-600 border border-zinc-200/70">
+                GitHub
+              </span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab("hr")}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
+                activeTab === "hr"
+                  ? "bg-white text-zinc-950 shadow-xs"
+                  : "text-zinc-600 hover:text-zinc-950"
+              }`}
+            >
+              <UserCheck className="h-3.5 w-3.5" />
+              <span>HR Authenticity</span>
+              <span className="font-[family-name:var(--font-geist-mono)] text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-600 border border-zinc-200/70">
+                AI Check
+              </span>
+            </button>
+
+            <button
+              onClick={handleAutoTailor}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
+                activeTab === "tailor"
+                  ? "bg-[#021F81] text-white shadow-xs"
+                  : "text-zinc-600 hover:text-zinc-950"
+              }`}
+            >
+              <Wand2 className="h-3.5 w-3.5" />
+              <span>Auto-Tailor</span>
+              <span
+                className={`font-[family-name:var(--font-geist-mono)] text-[10px] px-1.5 py-0.5 rounded border ${
+                  activeTab === "tailor"
+                    ? "bg-white/15 text-white border-white/20"
+                    : "bg-zinc-100 text-zinc-600 border-zinc-200/70"
+                }`}
+              >
+                1-Click
+              </span>
+            </button>
+          </div>
         </div>
 
-        {/* Tab Navigation */}
-        <div className="flex border-b border-slate-200 mb-8 overflow-x-auto gap-2">
-          <button
-            onClick={() => setActiveTab("overview")}
-            className={`flex items-center gap-2 py-3 px-5 border-b-2 font-semibold text-sm transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === "overview"
-                ? "border-blue-600 text-blue-600"
-                : "border-transparent text-slate-500 hover:text-slate-900"
-            }`}
-          >
-            <TrendingUp className="h-4 w-4" /> AI Overview & Keywords
-          </button>
-
-          <button
-            onClick={() => setActiveTab("xray")}
-            className={`flex items-center gap-2 py-3 px-5 border-b-2 font-semibold text-sm transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === "xray"
-                ? "border-indigo-600 text-indigo-600"
-                : "border-transparent text-slate-500 hover:text-slate-900"
-            }`}
-          >
-            <ScanSearch className="h-4 w-4" />
-            <span>🩻 ATS Parser X-Ray</span>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">
-              Simulator
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab("pow")}
-            className={`flex items-center gap-2 py-3 px-5 border-b-2 font-semibold text-sm transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === "pow"
-                ? "border-purple-600 text-purple-600"
-                : "border-transparent text-slate-500 hover:text-slate-900"
-            }`}
-          >
-            <ShieldCheck className="h-4 w-4" />
-            <span>🛡️ Proof-of-Work Verification</span>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-800">
-              Code Truth
-            </span>
-          </button>
-        </div>
-
-        {/* TAB 1: OVERVIEW */}
+        {/* TAB 1: OVERVIEW & KEYWORDS */}
         {activeTab === "overview" && (
           <div className="space-y-6">
             <div className="grid lg:grid-cols-2 gap-6">
-              {/* Keywords Card */}
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
-                <h2 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
-                  <TrendingUp className="h-5 w-5 text-emerald-600" /> Target Keyword Match
-                </h2>
-
-                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">
-                  Identified in Resume ({matched.length})
-                </p>
-                {matched.length > 0 ? (
-                  <div className="flex flex-wrap gap-2 mb-6">
-                    {matched.map((k, i) => (
-                      <span
-                        key={i}
-                        className="text-xs font-medium px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200"
-                      >
-                        {k}
+              {/* Keyword Alignment Card */}
+              <div className="bg-white rounded-2xl border border-zinc-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-6 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between gap-4 mb-5">
+                    <div className="flex items-center gap-2">
+                      <FileCheck2 className="h-4 w-4 text-zinc-700" />
+                      <h2 className="text-base font-semibold text-zinc-950 tracking-tight">
+                        Keyword Signal Alignment
+                      </h2>
+                    </div>
+                    {totalKeywords > 0 && (
+                      <span className="font-[family-name:var(--font-geist-mono)] tabular-nums text-xs font-medium text-zinc-600">
+                        {keywordMatchPct}% coverage
                       </span>
-                    ))}
+                    )}
                   </div>
-                ) : (
-                  <p className="text-sm text-slate-400 mb-6">No matching keywords detected.</p>
-                )}
 
-                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">
-                  Missing High-Value Keywords ({missing.length})
-                </p>
-                {missing.length > 0 ? (
-                  <div className="flex flex-wrap gap-2">
-                    {missing.map((k, i) => (
-                      <span
-                        key={i}
-                        className="text-xs font-medium px-3 py-1.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200"
-                      >
-                        {k}
-                      </span>
-                    ))}
+                  {totalKeywords > 0 && (
+                    <div className="w-full h-1.5 bg-zinc-100 rounded-full overflow-hidden mb-6">
+                      <div
+                        className="h-full bg-emerald-500 rounded-full transition-all duration-700"
+                        style={{ width: `${keywordMatchPct}%` }}
+                      />
+                    </div>
+                  )}
+
+                  {/* Matched */}
+                  <div className="mb-6">
+                    <p className="text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-2.5">
+                      Present in Resume ({matched.length})
+                    </p>
+                    {matched.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {matched.map((k, i) => (
+                          <span
+                            key={i}
+                            className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md bg-emerald-50/70 text-emerald-800 border border-emerald-200/70"
+                          >
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                            {k}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-zinc-400">
+                        No matching keywords detected.
+                      </p>
+                    )}
                   </div>
-                ) : (
-                  <p className="text-sm text-emerald-600 font-medium">
-                    Awesome — no critical missing keywords detected!
-                  </p>
-                )}
+
+                  {/* Missing */}
+                  <div>
+                    <p className="text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-2.5">
+                      Missing High-Value Signals ({missing.length})
+                    </p>
+                    {missing.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {missing.map((k, i) => (
+                          <span
+                            key={i}
+                            className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md bg-rose-50/70 text-rose-800 border border-rose-200/70"
+                          >
+                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                            {k}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-emerald-700 font-medium">
+                        No critical missing keywords detected.
+                      </p>
+                    )}
+                  </div>
+                </div>
               </div>
 
-              {/* Suggestions Card */}
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex flex-col justify-between">
+              {/* Actionable Optimizations Card */}
+              <div className="bg-white rounded-2xl border border-zinc-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-6 flex flex-col justify-between">
                 <div>
-                  <h2 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
-                    <Lightbulb className="h-5 w-5 text-amber-500" /> Strategic Optimizations
-                  </h2>
+                  <div className="flex items-center gap-2 mb-5">
+                    <Sparkles className="h-4 w-4 text-[#021F81]" />
+                    <h2 className="text-base font-semibold text-zinc-950 tracking-tight">
+                      Priority Optimizations
+                    </h2>
+                  </div>
 
-                  {result.suggestions.length > 0 ? (
-                    <ol className="space-y-3">
+                  {result.suggestions?.length > 0 ? (
+                    <ol className="divide-y divide-zinc-100">
                       {result.suggestions.map((s, i) => (
-                        <li key={i} className="flex gap-3 text-sm text-slate-700 leading-snug">
-                          <span className="flex-shrink-0 w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center mt-0.5">
-                            {i + 1}
+                        <li
+                          key={i}
+                          className="py-3 first:pt-0 last:pb-0 flex items-start gap-3 text-sm text-zinc-700 leading-relaxed"
+                        >
+                          <span className="font-[family-name:var(--font-geist-mono)] tabular-nums text-[11px] font-semibold text-zinc-400 pt-0.5 shrink-0">
+                            {String(i + 1).padStart(2, "0")}
                           </span>
                           <span>{s}</span>
                         </li>
                       ))}
                     </ol>
                   ) : (
-                    <p className="text-sm text-slate-400">No suggestions returned.</p>
+                    <p className="text-xs text-zinc-400">
+                      No optimization suggestions returned.
+                    </p>
                   )}
                 </div>
 
-                <div className="pt-6 border-t border-slate-100 mt-6 flex items-center justify-between">
-                  <p className="text-xs text-slate-500">Want to generate an ATS-certified template?</p>
+                <div className="pt-5 border-t border-zinc-100 mt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <p className="text-xs text-zinc-500">
+                    Apply these fixes in an ATS-verified layout.
+                  </p>
                   <Link
                     href="/template"
-                    className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow-sm transition"
+                    className="inline-flex items-center justify-center gap-1.5 bg-[#021F81] hover:bg-[#0329a6] text-white px-4 py-2 rounded-lg text-xs font-medium transition-colors"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" /> Rebuild with Template
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>Open Resume Builder</span>
+                    <ArrowUpRight className="h-3.5 w-3.5 opacity-80" />
                   </Link>
                 </div>
               </div>
             </div>
 
-            {/* Section Breakdown */}
+            {/* Section-by-Section Quality Audit */}
             {sectionEntries.length > 0 && (
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
-                <h2 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
-                  <Layers className="h-5 w-5 text-indigo-600" /> Section-by-Section Quality Audit
-                </h2>
-                <div className="grid sm:grid-cols-2 gap-4">
+              <section className="bg-white rounded-2xl border border-zinc-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-6">
+                <div className="flex items-center justify-between mb-5">
+                  <div className="flex items-center gap-2">
+                    <Layers className="h-4 w-4 text-zinc-700" />
+                    <h2 className="text-base font-semibold text-zinc-950 tracking-tight">
+                      Section-by-Section Audit
+                    </h2>
+                  </div>
+                  <span className="font-[family-name:var(--font-geist-mono)] text-xs text-zinc-400">
+                    {sectionEntries.length} sections
+                  </span>
+                </div>
+
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   {sectionEntries.map(([section, text]) => (
                     <div
                       key={section}
-                      className="p-4 rounded-xl bg-slate-50 border border-slate-200/70"
+                      className="p-4 rounded-xl bg-zinc-50/70 border border-zinc-200/70 hover:border-zinc-300/90 transition-colors"
                     >
-                      <p className="text-sm font-bold text-slate-800 capitalize mb-1">
-                        {section}
+                      <div className="flex items-center justify-between mb-2">
+                        <h3 className="text-xs font-semibold text-zinc-900 uppercase tracking-wider">
+                          {section}
+                        </h3>
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#021F81]/60" />
+                      </div>
+                      <p className="text-xs text-zinc-600 leading-relaxed">
+                        {text}
                       </p>
-                      <p className="text-sm text-slate-600 leading-relaxed">{text}</p>
                     </div>
                   ))}
                 </div>
-              </div>
+              </section>
             )}
           </div>
         )}
@@ -404,182 +637,216 @@ export default function AnalysisPage() {
         {/* TAB 2: ATS PARSER X-RAY */}
         {activeTab === "xray" && (
           <div className="space-y-6">
-            {/* X-Ray Header Banner */}
-            <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl p-6 sm:p-8 shadow-md">
-              <div className="flex flex-col md:flex-row items-center justify-between gap-6">
-                <div>
-                  <div className="flex items-center gap-2 mb-2">
-                    <span className="text-xs font-bold uppercase tracking-wider bg-indigo-500/30 text-indigo-200 px-2.5 py-0.5 rounded-full border border-indigo-400/30">
-                      Multi-Engine Document Inspection
-                    </span>
-                    <span className="text-xs text-slate-300">Deterministic Parser Emulator</span>
+            {/* Sleek Obsidian X-Ray Header */}
+            <section className="bg-zinc-950 text-zinc-50 rounded-2xl border border-zinc-800 p-6 sm:p-8 shadow-sm">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-[11px] font-[family-name:var(--font-geist-mono)] uppercase tracking-wider text-zinc-400">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                    <span>Deterministic Parser Simulator</span>
                   </div>
-                  <h2 className="text-2xl font-bold tracking-tight">
-                    ATS Machine Readability Index (MRI): {mriScore}/100
+                  <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
+                    Machine Readability Index:{" "}
+                    <span className="font-[family-name:var(--font-geist-mono)] tabular-nums">
+                      {mriScore}/100
+                    </span>
                   </h2>
-                  <p className="text-slate-300 text-sm mt-1 max-w-xl">
-                    {xray?.verdict || "Evaluated against Taleo, Workday, and Greenhouse document stream ingestion engines."}
+                  <p className="text-zinc-400 text-sm max-w-xl leading-relaxed">
+                    {xray?.verdict ||
+                      "Evaluated against Taleo, Workday, and Greenhouse document stream ingestion engines."}
                   </p>
                 </div>
 
-                <div className="flex items-center gap-4 bg-white/10 backdrop-blur-md p-4 rounded-xl border border-white/10">
-                  <div className="text-center px-2">
-                    <p className="text-[11px] text-slate-300 font-semibold uppercase">Pages</p>
-                    <p className="text-xl font-bold">{xray?.numPages || 1}</p>
+                <div className="grid grid-cols-3 divide-x divide-zinc-800 bg-zinc-900/80 rounded-xl border border-zinc-800">
+                  <div className="px-4 py-3 text-center">
+                    <p className="text-[10px] text-zinc-400 font-medium uppercase tracking-wider">
+                      Pages
+                    </p>
+                    <p className="font-[family-name:var(--font-geist-mono)] tabular-nums text-lg font-semibold mt-0.5">
+                      {xray?.numPages || 1}
+                    </p>
                   </div>
-                  <div className="h-8 w-px bg-white/20"></div>
-                  <div className="text-center px-2">
-                    <p className="text-[11px] text-slate-300 font-semibold uppercase">Columns</p>
-                    <p className="text-xl font-bold">{xray?.isMultiColumn ? "Multi (2+)" : "Single"}</p>
+                  <div className="px-4 py-3 text-center">
+                    <p className="text-[10px] text-zinc-400 font-medium uppercase tracking-wider">
+                      Layout
+                    </p>
+                    <p className="font-[family-name:var(--font-geist-mono)] text-lg font-semibold mt-0.5">
+                      {xray?.isMultiColumn ? "2-Col" : "1-Col"}
+                    </p>
                   </div>
-                  <div className="h-8 w-px bg-white/20"></div>
-                  <div className="text-center px-2">
-                    <p className="text-[11px] text-slate-300 font-semibold uppercase">Collision Risk</p>
-                    <p className={`text-xl font-bold ${xray?.columnJumps > 4 ? "text-rose-400" : "text-emerald-400"}`}>
+                  <div className="px-4 py-3 text-center">
+                    <p className="text-[10px] text-zinc-400 font-medium uppercase tracking-wider">
+                      Collision
+                    </p>
+                    <p
+                      className={`font-[family-name:var(--font-geist-mono)] text-lg font-semibold mt-0.5 ${
+                        xray?.columnJumps > 4
+                          ? "text-rose-400"
+                          : "text-emerald-400"
+                      }`}
+                    >
                       {xray?.columnJumps > 4 ? "High" : "Low"}
                     </p>
                   </div>
                 </div>
               </div>
 
-              {/* 4 Deterministic Engine Gauges */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-6 border-t border-white/10">
-                <div className="bg-white/5 rounded-lg p-3">
-                  <p className="text-[11px] text-slate-300">Stream Continuity</p>
-                  <p className="text-lg font-bold text-indigo-300">{xray?.metrics?.streamContinuity || 90}%</p>
-                  <div className="w-full bg-slate-700 h-1.5 rounded-full mt-1.5 overflow-hidden">
-                    <div
-                      className="bg-indigo-400 h-full rounded-full"
-                      style={{ width: `${xray?.metrics?.streamContinuity || 90}%` }}
-                    ></div>
+              {/* 4 Sub-Metrics */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-6 border-t border-zinc-800/80">
+                {[
+                  {
+                    label: "Stream Continuity",
+                    val: xray?.metrics?.streamContinuity ?? 90,
+                    bar: "bg-blue-400",
+                  },
+                  {
+                    label: "Contact Integrity",
+                    val: xray?.metrics?.contactIntegrity ?? 85,
+                    bar: "bg-emerald-400",
+                  },
+                  {
+                    label: "Glyph Health",
+                    val: xray?.metrics?.glyphHealth ?? 95,
+                    bar: "bg-amber-400",
+                  },
+                  {
+                    label: "Standard Headers",
+                    val: xray?.metrics?.structureScore ?? 80,
+                    bar: "bg-cyan-400",
+                  },
+                ].map((m) => (
+                  <div
+                    key={m.label}
+                    className="bg-zinc-900/70 border border-zinc-800/80 rounded-xl p-3.5"
+                  >
+                    <div className="flex items-center justify-between text-xs mb-2">
+                      <span className="text-zinc-400">{m.label}</span>
+                      <span className="font-[family-name:var(--font-geist-mono)] tabular-nums font-semibold text-zinc-100">
+                        {m.val}%
+                      </span>
+                    </div>
+                    <div className="w-full bg-zinc-800 h-1 rounded-full overflow-hidden">
+                      <div
+                        className={`${m.bar} h-full rounded-full transition-all duration-700`}
+                        style={{ width: `${m.val}%` }}
+                      />
+                    </div>
                   </div>
-                </div>
-
-                <div className="bg-white/5 rounded-lg p-3">
-                  <p className="text-[11px] text-slate-300">Contact Extractability</p>
-                  <p className="text-lg font-bold text-emerald-300">{xray?.metrics?.contactIntegrity || 85}%</p>
-                  <div className="w-full bg-slate-700 h-1.5 rounded-full mt-1.5 overflow-hidden">
-                    <div
-                      className="bg-emerald-400 h-full rounded-full"
-                      style={{ width: `${xray?.metrics?.contactIntegrity || 85}%` }}
-                    ></div>
-                  </div>
-                </div>
-
-                <div className="bg-white/5 rounded-lg p-3">
-                  <p className="text-[11px] text-slate-300">Glyph & Font Health</p>
-                  <p className="text-lg font-bold text-amber-300">{xray?.metrics?.glyphHealth || 95}%</p>
-                  <div className="w-full bg-slate-700 h-1.5 rounded-full mt-1.5 overflow-hidden">
-                    <div
-                      className="bg-amber-400 h-full rounded-full"
-                      style={{ width: `${xray?.metrics?.glyphHealth || 95}%` }}
-                    ></div>
-                  </div>
-                </div>
-
-                <div className="bg-white/5 rounded-lg p-3">
-                  <p className="text-[11px] text-slate-300">Standard Headers</p>
-                  <p className="text-lg font-bold text-cyan-300">{xray?.metrics?.structureScore || 80}%</p>
-                  <div className="w-full bg-slate-700 h-1.5 rounded-full mt-1.5 overflow-hidden">
-                    <div
-                      className="bg-cyan-400 h-full rounded-full"
-                      style={{ width: `${xray?.metrics?.structureScore || 80}%` }}
-                    ></div>
-                  </div>
-                </div>
+                ))}
               </div>
-            </div>
+            </section>
 
             {/* Diagnostic Findings */}
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
-              <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
-                <AlertTriangle className="h-5 w-5 text-amber-500" />
-                Deterministic Parsing Findings ({xray?.issues?.length || 0})
-              </h3>
+            <section className="bg-white rounded-2xl border border-zinc-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-6">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-base font-semibold text-zinc-950 tracking-tight flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 text-amber-500" />
+                  <span>Parser Diagnostics</span>
+                </h3>
+                <span className="font-[family-name:var(--font-geist-mono)] text-xs text-zinc-500">
+                  {xray?.issues?.length || 0} findings
+                </span>
+              </div>
 
               {xray?.issues && xray.issues.length > 0 ? (
-                <div className="space-y-4">
-                  {xray.issues.map((issue) => (
-                    <div
-                      key={issue.id}
-                      className={`p-4 rounded-xl border ${
-                        issue.severity === "high"
-                          ? "bg-rose-50/70 border-rose-200"
-                          : issue.severity === "medium"
-                          ? "bg-amber-50/70 border-amber-200"
-                          : "bg-emerald-50/70 border-emerald-200"
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-3 mb-1">
-                        <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                          {issue.severity === "high" && <XCircle className="h-4 w-4 text-rose-600" />}
-                          {issue.severity === "medium" && <AlertTriangle className="h-4 w-4 text-amber-600" />}
-                          {issue.severity === "success" && <CheckCircle2 className="h-4 w-4 text-emerald-600" />}
-                          {issue.title}
-                        </h4>
-                        <span className="text-xs font-semibold px-2 py-0.5 rounded bg-white shadow-xs text-slate-700">
-                          {issue.impact}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-700 mt-1 leading-relaxed">{issue.description}</p>
-                      {issue.evidence && (
-                        <div className="mt-2 text-xs bg-black/5 p-2 rounded font-mono text-slate-800">
-                          <strong>Evidence in stream:</strong> {issue.evidence}
+                <div className="space-y-3">
+                  {xray.issues.map((issue) => {
+                    const borderAccent =
+                      issue.severity === "high"
+                        ? "border-l-rose-500"
+                        : issue.severity === "medium"
+                        ? "border-l-amber-500"
+                        : "border-l-emerald-500";
+                    return (
+                      <div
+                        key={issue.id}
+                        className={`p-4 rounded-xl bg-zinc-50/70 border border-zinc-200/80 border-l-4 ${borderAccent}`}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <h4 className="text-sm font-semibold text-zinc-900 flex items-center gap-2">
+                            {issue.severity === "high" && (
+                              <XCircle className="h-4 w-4 text-rose-600 shrink-0" />
+                            )}
+                            {issue.severity === "medium" && (
+                              <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+                            )}
+                            {issue.severity === "success" && (
+                              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                            )}
+                            <span>{issue.title}</span>
+                          </h4>
+                          <span className="font-[family-name:var(--font-geist-mono)] text-[11px] font-medium px-2 py-0.5 rounded bg-white border border-zinc-200 text-zinc-700 shrink-0">
+                            {issue.impact}
+                          </span>
                         </div>
-                      )}
-                      <p className="text-xs font-semibold text-blue-700 mt-2">
-                        💡 Fix: {issue.recommendation}
-                      </p>
-                    </div>
-                  ))}
+                        <p className="text-xs text-zinc-600 mt-1.5 leading-relaxed">
+                          {issue.description}
+                        </p>
+                        {issue.evidence && (
+                          <div className="mt-2.5 text-xs bg-zinc-900 text-zinc-200 px-3 py-2 rounded-lg font-[family-name:var(--font-geist-mono)] overflow-x-auto">
+                            <span className="text-zinc-400">stream: </span>
+                            {issue.evidence}
+                          </div>
+                        )}
+                        <p className="text-xs text-zinc-800 mt-2.5 font-medium">
+                          <span className="text-[#021F81] font-semibold">
+                            Recommendation:
+                          </span>{" "}
+                          {issue.recommendation}
+                        </p>
+                      </div>
+                    );
+                  })}
                 </div>
               ) : (
-                <div className="p-6 text-center text-slate-500 bg-slate-50 rounded-xl">
-                  <CheckCircle2 className="h-8 w-8 text-emerald-500 mx-auto mb-2" />
-                  <p className="font-semibold text-slate-800">No Critical Parsing Issues Detected</p>
-                  <p className="text-xs text-slate-500 mt-1">
-                    Your document structure extracts cleanly in sequential binary stream order.
+                <div className="p-8 text-center bg-zinc-50 rounded-xl border border-zinc-200/60">
+                  <CheckCircle2 className="h-7 w-7 text-emerald-600 mx-auto mb-2" />
+                  <p className="text-sm font-semibold text-zinc-900">
+                    Clean Binary Stream
+                  </p>
+                  <p className="text-xs text-zinc-500 mt-1">
+                    No layout collisions or unmapped glyphs detected.
                   </p>
                 </div>
               )}
-            </div>
+            </section>
 
-            {/* Split Stream Terminal Visualizer */}
-            <div className="bg-slate-900 rounded-2xl border border-slate-800 shadow-xl overflow-hidden">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between px-6 py-4 bg-slate-950 border-b border-slate-800 gap-3">
+            {/* Terminal Stream Visualizer */}
+            <section className="bg-[#0B0D12] rounded-2xl border border-zinc-800 shadow-lg overflow-hidden">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between px-5 py-3.5 bg-zinc-950 border-b border-zinc-800 gap-3">
                 <div className="flex items-center gap-3">
                   <div className="flex gap-1.5">
-                    <div className="w-3 h-3 rounded-full bg-rose-500/80"></div>
-                    <div className="w-3 h-3 rounded-full bg-amber-500/80"></div>
-                    <div className="w-3 h-3 rounded-full bg-emerald-500/80"></div>
+                    <span className="w-2.5 h-2.5 rounded-full bg-zinc-700" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-zinc-700" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-zinc-700" />
                   </div>
-                  <span className="text-xs font-mono text-slate-400 flex items-center gap-1.5 ml-2">
-                    <Terminal className="h-3.5 w-3.5 text-indigo-400" />
-                    ATS Binary Stream Emulator
+                  <span className="text-xs font-[family-name:var(--font-geist-mono)] text-zinc-400 flex items-center gap-1.5">
+                    <Terminal className="h-3.5 w-3.5 text-zinc-400" />
+                    ats-stream-emulator
                   </span>
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <div className="flex rounded-lg bg-slate-800 p-0.5 text-xs font-medium">
+                  <div className="flex rounded-lg bg-zinc-900 border border-zinc-800 p-0.5 text-xs font-medium">
                     <button
                       onClick={() => setStreamMode("linear")}
-                      className={`px-3 py-1 rounded-md transition ${
+                      className={`px-3 py-1 rounded-md transition cursor-pointer ${
                         streamMode === "linear"
-                          ? "bg-indigo-600 text-white shadow-xs"
-                          : "text-slate-400 hover:text-white"
+                          ? "bg-zinc-800 text-white"
+                          : "text-zinc-400 hover:text-zinc-200"
                       }`}
                     >
-                      Machine Raw Stream (Legacy ATS)
+                      Linear Stream
                     </button>
                     <button
                       onClick={() => setStreamMode("spatial")}
-                      className={`px-3 py-1 rounded-md transition ${
+                      className={`px-3 py-1 rounded-md transition cursor-pointer ${
                         streamMode === "spatial"
-                          ? "bg-indigo-600 text-white shadow-xs"
-                          : "text-slate-400 hover:text-white"
+                          ? "bg-zinc-800 text-white"
+                          : "text-zinc-400 hover:text-zinc-200"
                       }`}
                     >
-                      Spatial 2D (Modern ATS)
+                      Spatial 2D
                     </button>
                   </div>
 
@@ -591,214 +858,750 @@ export default function AnalysisPage() {
                           : xray?.spatialStreamSnippet || ""
                       )
                     }
-                    className="p-1.5 text-slate-400 hover:text-white rounded bg-slate-800 hover:bg-slate-700 transition"
+                    className="p-1.5 text-zinc-400 hover:text-white rounded-lg bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 transition cursor-pointer"
                     title="Copy stream"
                   >
-                    {copiedStream ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+                    {copiedStream ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-400" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
                   </button>
                 </div>
               </div>
 
-              <div className="p-6 font-mono text-xs text-slate-300 leading-relaxed overflow-x-auto max-h-96 select-text">
-                <div className="mb-2 text-indigo-400 text-[11px] pb-2 border-b border-slate-800">
+              <div className="p-5 font-[family-name:var(--font-geist-mono)] text-xs text-zinc-300 leading-relaxed overflow-x-auto max-h-96 select-text">
+                <div className="mb-3 text-zinc-500 text-[11px] pb-2 border-b border-zinc-800/80">
                   {streamMode === "linear"
-                    ? "# Ingested character order from raw PDF content stream (Simulating Taleo / Apache PDFBox)"
-                    : "# Coordinate-clustered column order (Simulating Greenhouse / pdfminer spatial segmentation)"}
+                    ? "// Raw PDF byte-stream order (simulates legacy parsers like Taleo)"
+                    : "// 2D coordinate-clustered reading order (simulates Greenhouse / modern parsers)"}
                 </div>
-                <pre className="whitespace-pre-wrap font-mono">
+                <pre className="whitespace-pre-wrap">
                   {streamMode === "linear"
                     ? xray?.linearStreamSnippet || "No stream data available."
                     : xray?.spatialStreamSnippet || "No spatial data available."}
                 </pre>
               </div>
-            </div>
+            </section>
           </div>
         )}
 
-        {/* TAB 3: PROOF-OF-WORK VERIFICATION */}
+        {/* TAB 3: PROOF OF WORK */}
         {activeTab === "pow" && (
           <div className="space-y-6">
-            {/* PoW Top Card */}
-            <div className="bg-gradient-to-r from-purple-900 via-indigo-900 to-slate-900 text-white rounded-2xl p-6 sm:p-8 shadow-md">
-              <div className="flex flex-col md:flex-row items-center justify-between gap-6">
-                <div>
-                  <div className="flex items-center gap-2 mb-2">
-                    <span className="text-xs font-bold uppercase tracking-wider bg-purple-500/30 text-purple-200 px-2.5 py-0.5 rounded-full border border-purple-400/30">
-                      Proof-of-Work Truth Engine
-                    </span>
-                    <span className="text-xs text-slate-300">Codebase Grounding</span>
+            {/* Obsidian PoW Header */}
+            <section className="bg-zinc-950 text-zinc-50 rounded-2xl border border-zinc-800 p-6 sm:p-8 shadow-sm">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-[11px] font-[family-name:var(--font-geist-mono)] uppercase tracking-wider text-zinc-400">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                    <span>GitHub Codebase Grounding</span>
                   </div>
-                  <h2 className="text-2xl font-bold tracking-tight">
-                    Skill Credibility Score: {powData ? `${powScore}/100` : "Unverified"}
+                  <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
+                    Skill Credibility:{" "}
+                    <span className="font-[family-name:var(--font-geist-mono)] tabular-nums">
+                      {powData && !powData.error
+                        ? `${powScore}/100`
+                        : "Unverified"}
+                    </span>
                   </h2>
-                  <p className="text-slate-300 text-sm mt-1 max-w-xl">
-                    Audits claimed technologies against real GitHub dependency manifests, commit messages, and project language distributions.
+                  <p className="text-zinc-400 text-sm max-w-xl leading-relaxed">
+                    Cross-references resume technology claims against repository
+                    manifests, language distribution, and commit history.
                   </p>
                 </div>
 
                 {powData && !powData.error && (
-                  <div className="bg-white/10 backdrop-blur-md p-4 rounded-xl border border-white/10 text-center min-w-44">
-                    <p className="text-xs text-slate-300 font-semibold uppercase">Verified Repository</p>
+                  <div className="bg-zinc-900/80 border border-zinc-800 p-4 rounded-xl min-w-52">
+                    <p className="text-[10px] text-zinc-400 font-medium uppercase tracking-wider mb-1">
+                      Inspected Repository
+                    </p>
                     <a
                       href={powData.repoUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-sm font-bold text-purple-300 hover:underline flex items-center justify-center gap-1 mt-1"
+                      className="text-sm font-medium text-white hover:text-blue-400 transition-colors inline-flex items-center gap-1.5"
                     >
-                      <GitBranch className="h-4 w-4" />
-                      {powData.repoName}
-                      <ExternalLink className="h-3 w-3" />
+                      <GitBranch className="h-3.5 w-3.5 text-zinc-400" />
+                      <span className="truncate max-w-[180px]">
+                        {powData.repoName}
+                      </span>
+                      <ExternalLink className="h-3 w-3 text-zinc-500" />
                     </a>
-                    <div className="flex items-center justify-center gap-3 mt-2 text-xs text-slate-300">
-                      <span>★ {powData.stars || 0}</span>
-                      <span>⌥ {powData.forks || 0}</span>
-                      <span>{powData.primaryLanguage}</span>
+                    <div className="flex items-center gap-3 mt-2.5 font-[family-name:var(--font-geist-mono)] text-[11px] text-zinc-400">
+                      <span className="inline-flex items-center gap-1">
+                        <Star className="h-3 w-3" /> {powData.stars || 0}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <GitFork className="h-3 w-3" /> {powData.forks || 0}
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-zinc-300">
+                        <Code2 className="h-3 w-3" /> {powData.primaryLanguage}
+                      </span>
                     </div>
                   </div>
                 )}
               </div>
 
-              {/* Dynamic GitHub Link Input */}
-              <form onSubmit={handleVerifyRepo} className="mt-6 pt-6 border-t border-white/10">
-                <label className="block text-xs font-semibold text-slate-300 mb-2">
-                  Verify or switch GitHub repository:
+              {/* Repo Input Form */}
+              <form
+                onSubmit={handleVerifyRepo}
+                className="mt-6 pt-6 border-t border-zinc-800/80"
+              >
+                <label className="block text-xs font-medium text-zinc-400 mb-2">
+                  GitHub repository or profile URL
                 </label>
                 <div className="flex flex-col sm:flex-row gap-3">
                   <div className="relative flex-1">
-                    <GitBranch className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                    <GitBranch className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500" />
                     <input
-                      type="url"
+                      type="text"
                       value={repoInput}
                       onChange={(e) => setRepoInput(e.target.value)}
-                      placeholder="https://github.com/username/project-repo"
-                      className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-white/10 border border-white/20 text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-purple-400"
+                      placeholder="https://github.com/username/repository or https://github.com/username"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-100 placeholder-zinc-500 text-sm focus:outline-none focus:border-zinc-500 transition-colors"
                     />
                   </div>
                   <button
                     type="submit"
                     disabled={isVerifyingRepo || !repoInput.trim()}
-                    className="px-6 py-2.5 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white rounded-lg font-semibold text-sm transition flex items-center justify-center gap-2 cursor-pointer shadow-sm"
+                    className="px-5 py-2.5 bg-white hover:bg-zinc-200 disabled:opacity-50 text-zinc-950 rounded-lg font-medium text-xs transition flex items-center justify-center gap-2 cursor-pointer shrink-0"
                   >
                     {isVerifyingRepo ? (
                       <>
-                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                        Auditing Code...
+                        <div className="w-3.5 h-3.5 border-2 border-zinc-900 border-t-transparent rounded-full animate-spin" />
+                        <span>Inspecting...</span>
                       </>
                     ) : (
                       <>
-                        <ShieldCheck className="h-4 w-4" /> Run PoW Audit
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        <span>Run Audit</span>
                       </>
                     )}
                   </button>
                 </div>
                 {repoError && (
-                  <p className="text-xs text-rose-300 mt-2 font-medium flex items-center gap-1">
-                    <XCircle className="h-3.5 w-3.5" /> {repoError}
+                  <p className="text-xs text-rose-400 mt-2.5 flex items-center gap-1.5">
+                    <XCircle className="h-3.5 w-3.5 shrink-0" /> {repoError}
                   </p>
                 )}
               </form>
-            </div>
+            </section>
 
             {/* Verification Results */}
             {powData && !powData.error ? (
               <div className="grid lg:grid-cols-2 gap-6">
                 {/* Verified Skills */}
-                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
-                  <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
-                    <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                    Verified Proof-of-Work Skills ({powData.verifiedSkills?.length || 0})
-                  </h3>
-                  <p className="text-xs text-slate-500 mb-4">
-                    These technologies were directly confirmed in repository manifests, configs, and code volume.
+                <div className="bg-white rounded-2xl border border-zinc-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-6">
+                  <div className="flex items-center justify-between mb-1">
+                    <h3 className="text-base font-semibold text-zinc-950 tracking-tight flex items-center gap-2">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                      <span>Verified Skills</span>
+                    </h3>
+                    <span className="font-[family-name:var(--font-geist-mono)] text-xs text-zinc-500">
+                      {powData.verifiedSkills?.length || 0} found
+                    </span>
+                  </div>
+                  <p className="text-xs text-zinc-500 mb-5">
+                    Confirmed directly via repository manifests, configs, and
+                    language volume.
                   </p>
 
-                  <div className="space-y-3">
-                    {powData.verifiedSkills?.map((skill, i) => (
-                      <div
-                        key={i}
-                        className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 flex items-start justify-between gap-3"
-                      >
-                        <div>
-                          <p className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                            {skill.skill}
-                            {skill.isClaimedInResume && (
-                              <span className="text-[10px] font-semibold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
-                                Claimed in Resume
+                  {powData.verifiedSkills?.length > 0 ? (
+                    <div className="space-y-2.5">
+                      {powData.verifiedSkills.map((skill, i) => (
+                        <div
+                          key={i}
+                          className="p-3.5 rounded-xl bg-zinc-50/70 border border-zinc-200/80 flex items-start justify-between gap-3"
+                        >
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                              <span className="text-sm font-semibold text-zinc-900">
+                                {skill.skill}
                               </span>
-                            )}
-                          </p>
-                          <p className="text-xs text-slate-600 mt-1">
-                            <strong>Evidence:</strong> {skill.evidence}
-                          </p>
+                              {skill.isClaimedInResume && (
+                                <span className="text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/80 px-2 py-0.5 rounded-full">
+                                  In Resume
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-zinc-600 mt-1">
+                              {skill.evidence}
+                            </p>
+                          </div>
+                          <span className="font-[family-name:var(--font-geist-mono)] text-[10px] font-medium text-emerald-700 bg-white px-2 py-0.5 rounded border border-emerald-200/80 shrink-0">
+                            Verified
+                          </span>
                         </div>
-                        <span className="text-xs font-bold text-emerald-700 bg-white px-2 py-1 rounded shadow-2xs border border-emerald-200">
-                          100% Grounded
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-zinc-400">
+                      No matching stack indicators found in this repository.
+                    </p>
+                  )}
                 </div>
 
-                {/* Unverified / Exaggeration Risks */}
-                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex flex-col justify-between">
+                {/* Unverified Claims */}
+                <div className="bg-white rounded-2xl border border-zinc-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-6 flex flex-col justify-between">
                   <div>
-                    <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
-                      <AlertTriangle className="h-5 w-5 text-amber-500" />
-                      Unverified Claims & Exaggeration Audit
-                    </h3>
-                    <p className="text-xs text-slate-500 mb-4">
-                      Technologies detected in your resume text or keywords that could not be confirmed in this repository.
+                    <div className="flex items-center justify-between mb-1">
+                      <h3 className="text-base font-semibold text-zinc-950 tracking-tight flex items-center gap-2">
+                        <AlertTriangle className="h-4 w-4 text-amber-500" />
+                        <span>Unverified Claims</span>
+                      </h3>
+                      <span className="font-[family-name:var(--font-geist-mono)] text-xs text-zinc-500">
+                        {powData.unverifiedSkills?.length || 0} flagged
+                      </span>
+                    </div>
+                    <p className="text-xs text-zinc-500 mb-5">
+                      Technologies listed on your resume without supporting
+                      artifacts in the selected repository.
                     </p>
 
-                    {powData.unverifiedSkills && powData.unverifiedSkills.length > 0 ? (
-                      <div className="space-y-3">
+                    {powData.unverifiedSkills &&
+                    powData.unverifiedSkills.length > 0 ? (
+                      <div className="space-y-2.5">
                         {powData.unverifiedSkills.map((item, i) => (
                           <div
                             key={i}
-                            className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/80"
+                            className="p-3.5 rounded-xl bg-amber-50/50 border border-amber-200/80"
                           >
                             <div className="flex items-center justify-between mb-1">
-                              <p className="text-sm font-bold text-slate-900">{item.skill}</p>
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800">
-                                Discrepancy Alert
+                              <p className="text-sm font-semibold text-zinc-900">
+                                {item.skill}
+                              </p>
+                              <span className="font-[family-name:var(--font-geist-mono)] text-[10px] font-medium px-2 py-0.5 rounded bg-white border border-amber-200 text-amber-800">
+                                Unverified
                               </span>
                             </div>
-                            <p className="text-xs text-slate-600">{item.message}</p>
+                            <p className="text-xs text-zinc-600">
+                              {item.message}
+                            </p>
                           </div>
                         ))}
                       </div>
                     ) : (
-                      <div className="p-6 text-center text-slate-500 bg-slate-50 rounded-xl">
-                        <CheckCircle2 className="h-8 w-8 text-emerald-500 mx-auto mb-2" />
-                        <p className="font-semibold text-slate-800">Zero Resume Exaggeration Detected</p>
-                        <p className="text-xs text-slate-500 mt-1">
-                          All claimed skills in this scope are authenticated by your codebase.
+                      <div className="p-6 text-center bg-zinc-50 rounded-xl border border-zinc-200/60">
+                        <CheckCircle2 className="h-7 w-7 text-emerald-600 mx-auto mb-2" />
+                        <p className="text-sm font-semibold text-zinc-900">
+                          All Tracked Claims Grounded
+                        </p>
+                        <p className="text-xs text-zinc-500 mt-1">
+                          Every audited skill on your resume is backed by code
+                          in this repository.
                         </p>
                       </div>
                     )}
                   </div>
 
-                  <div className="p-4 rounded-xl bg-purple-50 border border-purple-200 mt-6">
-                    <p className="text-xs font-semibold text-purple-900 flex items-center gap-1.5 mb-1">
-                      <Sparkles className="h-4 w-4 text-purple-600" />
-                      Academic & Viva Advantage
-                    </p>
-                    <p className="text-xs text-purple-800 leading-relaxed">
-                      Proof-of-Work Verification solves AI hallucination and resume inflation by anchoring candidate claims against verifiable code artifacts.
+                  <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 mt-6">
+                    <p className="text-[11px] font-medium text-zinc-500 leading-relaxed">
+                      Note: Proof-of-Work audits inspect one public repository
+                      at a time. Skills used in private or separate projects
+                      will appear as unverified here.
                     </p>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-12 text-center max-w-xl mx-auto">
-                <GitBranch className="h-12 w-12 text-purple-600 mx-auto mb-4 bg-purple-50 p-2.5 rounded-2xl border border-purple-100" />
-                <h3 className="text-lg font-bold text-slate-900">No Repository Linked Yet</h3>
-                <p className="text-xs text-slate-500 mt-2 max-w-md mx-auto leading-relaxed">
-                  Enter the URL of a public GitHub repository where you wrote code for this resume. The system will inspect manifest files, commit histories, and language distributions to verify your technical claims.
+              <div className="bg-white rounded-2xl border border-zinc-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-12 text-center max-w-xl mx-auto">
+                <div className="w-11 h-11 rounded-xl bg-zinc-100 border border-zinc-200/80 flex items-center justify-center mx-auto mb-4">
+                  <GitBranch className="h-5 w-5 text-zinc-700" />
+                </div>
+                <h3 className="text-base font-semibold text-zinc-950">
+                  No Repository Linked
+                </h3>
+                <p className="text-xs text-zinc-500 mt-2 max-w-md mx-auto leading-relaxed">
+                  Paste a public GitHub repository or profile URL above to
+                  cross-verify your resume&apos;s technical stack against real
+                  manifests and commits.
                 </p>
               </div>
             )}
+          </div>
+        )}
+
+        {/* TAB 4: HR AUTHENTICITY & AI-RESUME DETECTOR */}
+        {activeTab === "hr" && (
+          <div className="space-y-6">
+            {/* Obsidian HR Forensic Header */}
+            <section className="bg-zinc-950 text-zinc-50 rounded-2xl border border-zinc-800 p-6 sm:p-8 shadow-sm">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-[11px] font-[family-name:var(--font-geist-mono)] uppercase tracking-wider text-zinc-400">
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        hrLikelihood === "High"
+                          ? "bg-rose-400"
+                          : hrLikelihood === "Moderate"
+                          ? "bg-amber-400"
+                          : "bg-emerald-400"
+                      }`}
+                    />
+                    <span>HR Forensic &amp; AI-Detection Audit</span>
+                  </div>
+                  <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
+                    AI-Generated Likelihood:{" "}
+                    <span
+                      className={
+                        hrLikelihood === "High"
+                          ? "text-rose-400"
+                          : hrLikelihood === "Moderate"
+                          ? "text-amber-400"
+                          : "text-emerald-400"
+                      }
+                    >
+                      {hrLikelihood}
+                    </span>
+                  </h2>
+                  <p className="text-zinc-400 text-sm max-w-2xl leading-relaxed">
+                    {hr?.hrVerdict ||
+                      "Evaluates LLM cliché density, bullet burstiness, hidden PDF text, and prompt-injection patterns."}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-3 divide-x divide-zinc-800 bg-zinc-900/80 rounded-xl border border-zinc-800 shrink-0">
+                  <div className="px-4 py-3 text-center">
+                    <p className="text-[10px] text-zinc-400 font-medium uppercase tracking-wider">
+                      AI Signal
+                    </p>
+                    <p
+                      className={`font-[family-name:var(--font-geist-mono)] tabular-nums text-lg font-semibold mt-0.5 ${
+                        hrAiProb >= 65
+                          ? "text-rose-400"
+                          : hrAiProb >= 38
+                          ? "text-amber-400"
+                          : "text-emerald-400"
+                      }`}
+                    >
+                      {hrAiProb}%
+                    </p>
+                  </div>
+                  <div className="px-4 py-3 text-center">
+                    <p className="text-[10px] text-zinc-400 font-medium uppercase tracking-wider">
+                      Human Auth
+                    </p>
+                    <p className="font-[family-name:var(--font-geist-mono)] tabular-nums text-lg font-semibold mt-0.5 text-zinc-100">
+                      {100 - hrAiProb}%
+                    </p>
+                  </div>
+                  <div className="px-4 py-3 text-center">
+                    <p className="text-[10px] text-zinc-400 font-medium uppercase tracking-wider">
+                      Injection
+                    </p>
+                    <p
+                      className={`font-[family-name:var(--font-geist-mono)] text-lg font-semibold mt-0.5 ${
+                        hr?.stylometry?.promptInjectionDetected ||
+                        (hr?.stylometry?.hiddenMicroTextCount || 0) > 5
+                          ? "text-rose-400"
+                          : "text-emerald-400"
+                      }`}
+                    >
+                      {hr?.stylometry?.promptInjectionDetected ||
+                      (hr?.stylometry?.hiddenMicroTextCount || 0) > 5
+                        ? "Flagged"
+                        : "Clean"}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* 4 Stylometry Metrics */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-6 border-t border-zinc-800/80">
+                <div className="bg-zinc-900/70 border border-zinc-800/80 rounded-xl p-3.5">
+                  <p className="text-[11px] text-zinc-400">LLM Clichés</p>
+                  <p className="font-[family-name:var(--font-geist-mono)] tabular-nums text-lg font-semibold text-zinc-100 mt-1">
+                    {hr?.stylometry?.clicheHits ?? 0}{" "}
+                    <span className="text-xs font-normal text-zinc-500">hits</span>
+                  </p>
+                </div>
+                <div className="bg-zinc-900/70 border border-zinc-800/80 rounded-xl p-3.5">
+                  <p className="text-[11px] text-zinc-400">Bullet Variance</p>
+                  <p className="font-[family-name:var(--font-geist-mono)] tabular-nums text-lg font-semibold text-zinc-100 mt-1">
+                    {hr?.stylometry?.bulletStdDev ?? 0}{" "}
+                    <span className="text-xs font-normal text-zinc-500">σ</span>
+                  </p>
+                </div>
+                <div className="bg-zinc-900/70 border border-zinc-800/80 rounded-xl p-3.5">
+                  <p className="text-[11px] text-zinc-400">Metric Density</p>
+                  <p className="font-[family-name:var(--font-geist-mono)] tabular-nums text-lg font-semibold text-zinc-100 mt-1">
+                    {hr?.stylometry?.metricRatio ?? 0}%
+                  </p>
+                </div>
+                <div className="bg-zinc-900/70 border border-zinc-800/80 rounded-xl p-3.5">
+                  <p className="text-[11px] text-zinc-400">Micro-Text (&lt;3.5pt)</p>
+                  <p className="font-[family-name:var(--font-geist-mono)] tabular-nums text-lg font-semibold text-zinc-100 mt-1">
+                    {hr?.stylometry?.hiddenMicroTextCount ?? 0}{" "}
+                    <span className="text-xs font-normal text-zinc-500">nodes</span>
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            {/* Cross-Check Alert if GitHub PoW is also present */}
+            {powData && !powData.error && (
+              <div
+                className={`p-4 rounded-xl border flex items-start gap-3 ${
+                  hrAiProb >= 50 && powScore < 60
+                    ? "bg-rose-50/70 border-rose-200 text-rose-900"
+                    : "bg-white border-zinc-200/80 text-zinc-800"
+                }`}
+              >
+                <ShieldAlert
+                  className={`h-5 w-5 shrink-0 mt-0.5 ${
+                    hrAiProb >= 50 && powScore < 60
+                      ? "text-rose-600"
+                      : "text-[#021F81]"
+                  }`}
+                />
+                <div className="text-xs leading-relaxed">
+                  <p className="font-semibold text-sm">
+                    {hrAiProb >= 50 && powScore < 60
+                      ? "HR Alert: High AI Polish with Low Code Grounding"
+                      : "Cross-Verification: AI Stylometry + GitHub Proof-of-Work"}
+                  </p>
+                  <p className="mt-0.5 opacity-85">
+                    Resume shows{" "}
+                    <span className="font-semibold">{hrAiProb}%</span> AI-writing
+                    signal alongside{" "}
+                    <span className="font-semibold">{powScore}%</span> GitHub
+                    codebase grounding ({powData.repoName}).
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <div className="grid lg:grid-cols-2 gap-6">
+              {/* Flagged AI-Sounding Sentences */}
+              <div className="bg-white rounded-2xl border border-zinc-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-6">
+                <h3 className="text-base font-semibold text-zinc-950 tracking-tight mb-1 flex items-center gap-2">
+                  <ShieldAlert className="h-4 w-4 text-amber-500" />
+                  <span>Flagged Synthetic Phrasing</span>
+                </h3>
+                <p className="text-xs text-zinc-500 mb-5">
+                  Sentences exhibiting classic LLM template syntax or unbacked
+                  buzzwords.
+                </p>
+
+                {hr?.flaggedSentences?.length > 0 ? (
+                  <div className="space-y-3">
+                    {hr.flaggedSentences.map((item, i) => (
+                      <div
+                        key={i}
+                        className="p-3.5 rounded-xl bg-zinc-50/80 border border-zinc-200/80 border-l-4 border-l-amber-500"
+                      >
+                        <p className="text-xs font-medium text-zinc-900 italic">
+                          &ldquo;{item.sentence}&rdquo;
+                        </p>
+                        <p className="text-xs text-zinc-600 mt-1.5">
+                          <span className="font-semibold text-zinc-800">
+                            Signal:
+                          </span>{" "}
+                          {item.reason}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="p-6 text-center bg-zinc-50 rounded-xl border border-zinc-200/60">
+                    <CheckCircle2 className="h-7 w-7 text-emerald-600 mx-auto mb-2" />
+                    <p className="text-sm font-semibold text-zinc-900">
+                      No Obvious LLM Boilerplate Flagged
+                    </p>
+                    <p className="text-xs text-zinc-500 mt-1">
+                      Language reads naturally without heavy synthetic templates.
+                    </p>
+                  </div>
+                )}
+
+                {hr?.stylometry?.clichesFound?.length > 0 && (
+                  <div className="mt-5 pt-4 border-t border-zinc-100">
+                    <p className="text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-2">
+                      Detected Overused Buzzwords
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {hr.stylometry.clichesFound.map((c, idx) => (
+                        <span
+                          key={idx}
+                          className="font-[family-name:var(--font-geist-mono)] text-[11px] px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200/80"
+                        >
+                          {c.phrase} ×{c.count}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* HR Screening Call Questions */}
+              <div className="bg-white rounded-2xl border border-zinc-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-6 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between gap-3 mb-1">
+                    <h3 className="text-base font-semibold text-zinc-950 tracking-tight flex items-center gap-2">
+                      <UserCheck className="h-4 w-4 text-[#021F81]" />
+                      <span>HR Screening Questions</span>
+                    </h3>
+                    {hr?.hrScreeningQuestions?.length > 0 && (
+                      <button
+                        onClick={() =>
+                          copyToClipboard(
+                            hr.hrScreeningQuestions
+                              .map((q, idx) => `${idx + 1}. ${q}`)
+                              .join("\n"),
+                            "hrq"
+                          )
+                        }
+                        className="inline-flex items-center gap-1 text-xs font-medium text-zinc-600 hover:text-zinc-950 px-2.5 py-1 rounded-md bg-zinc-100 hover:bg-zinc-200/70 transition cursor-pointer"
+                      >
+                        {copiedKey === "hrq" ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-600" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            <span>Copy All</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-xs text-zinc-500 mb-5">
+                    Targeted questions for recruiters to verify real ownership
+                    beyond resume polish.
+                  </p>
+
+                  {hr?.hrScreeningQuestions?.length > 0 ? (
+                    <ol className="divide-y divide-zinc-100">
+                      {hr.hrScreeningQuestions.map((q, i) => (
+                        <li
+                          key={i}
+                          className="py-3 first:pt-0 last:pb-0 flex items-start gap-3 text-sm text-zinc-700 leading-relaxed"
+                        >
+                          <span className="font-[family-name:var(--font-geist-mono)] tabular-nums text-[11px] font-semibold text-zinc-400 pt-0.5 shrink-0">
+                            {String(i + 1).padStart(2, "0")}
+                          </span>
+                          <span>{q}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="text-xs text-zinc-400">
+                      No screening questions generated for this resume.
+                    </p>
+                  )}
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 mt-6">
+                  <p className="text-[11px] font-medium text-zinc-500 leading-relaxed">
+                    Disclaimer: AI-writing detection is probabilistic and should
+                    be used alongside technical interviews and Proof-of-Work
+                    verification.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 5: 1-CLICK AUTO-TAILOR & BUILDER SYNC */}
+        {activeTab === "tailor" && (
+          <div className="space-y-6">
+            {isTailoring ? (
+              <div className="bg-white rounded-2xl border border-zinc-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-12 text-center">
+                <div className="w-8 h-8 border-2 border-zinc-300 border-t-[#021F81] rounded-full animate-spin mx-auto mb-4" />
+                <h3 className="text-base font-semibold text-zinc-950">
+                  Rebuilding &amp; Tailoring Your Resume...
+                </h3>
+                <p className="text-xs text-zinc-500 mt-1.5 max-w-md mx-auto">
+                  Parsing your experience, injecting missing ATS keywords
+                  truthfully, and generating your cover letter &amp; recruiter
+                  outreach message.
+                </p>
+              </div>
+            ) : tailorError ? (
+              <div className="bg-white rounded-2xl border border-rose-200 p-8 text-center">
+                <XCircle className="h-8 w-8 text-rose-500 mx-auto mb-3" />
+                <h3 className="text-base font-semibold text-zinc-950">
+                  Auto-Tailor Failed
+                </h3>
+                <p className="text-xs text-rose-600 mt-1 mb-4">{tailorError}</p>
+                <button
+                  onClick={() => {
+                    setTailorData(null);
+                    handleAutoTailor();
+                  }}
+                  className="px-4 py-2 bg-zinc-900 text-white text-xs font-medium rounded-lg hover:bg-zinc-800 transition cursor-pointer"
+                >
+                  Retry Auto-Tailor
+                </button>
+              </div>
+            ) : tailorData ? (
+              <>
+                {/* Score Jump + Open in Builder Banner */}
+                <section className="bg-zinc-950 text-zinc-50 rounded-2xl border border-zinc-800 p-6 sm:p-8 shadow-sm">
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+                    <div className="space-y-2">
+                      <div className="inline-flex items-center gap-2 text-[11px] font-[family-name:var(--font-geist-mono)] uppercase tracking-wider text-emerald-400">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                        <span>Tailored Resume Ready for Export</span>
+                      </div>
+                      <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-white flex flex-wrap items-center gap-3">
+                        <span>Projected ATS Score:</span>
+                        <span className="inline-flex items-center gap-2 font-[family-name:var(--font-geist-mono)] tabular-nums">
+                          <span className="text-zinc-400 line-through text-lg">
+                            {result.atsScore}
+                          </span>
+                          <ArrowRight className="h-4 w-4 text-emerald-400" />
+                          <span className="text-emerald-400">
+                            {tailorData.projectedAtsScore}/100
+                          </span>
+                        </span>
+                      </h2>
+                      <p className="text-zinc-400 text-sm max-w-xl leading-relaxed">
+                        Your uploaded resume has been parsed, optimized for the
+                        target role, and formatted for our ATS-safe PDF builder.
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 shrink-0">
+                      <button
+                        onClick={() => openTailoredInBuilder("classic")}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-zinc-200 text-zinc-950 rounded-lg text-xs font-semibold transition cursor-pointer"
+                      >
+                        <FileText className="h-4 w-4" />
+                        <span>Open in Classic ATS Builder</span>
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        onClick={() => openTailoredInBuilder("modern")}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-700 rounded-lg text-xs font-semibold transition cursor-pointer"
+                      >
+                        <Layers className="h-4 w-4" />
+                        <span>Open in Modern Builder</span>
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </section>
+
+                {/* Before / After Diffs */}
+                {tailorData.changesApplied?.length > 0 && (
+                  <section className="bg-white rounded-2xl border border-zinc-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-6">
+                    <h3 className="text-base font-semibold text-zinc-950 tracking-tight mb-1 flex items-center gap-2">
+                      <Wand2 className="h-4 w-4 text-[#021F81]" />
+                      <span>Key Rewrites &amp; Keyword Injections</span>
+                    </h3>
+                    <p className="text-xs text-zinc-500 mb-5">
+                      Side-by-side comparison of high-impact improvements
+                      applied to your resume.
+                    </p>
+
+                    <div className="space-y-4">
+                      {tailorData.changesApplied.map((ch, idx) => (
+                        <div
+                          key={idx}
+                          className="rounded-xl border border-zinc-200/80 overflow-hidden"
+                        >
+                          <div className="px-4 py-2 bg-zinc-50 border-b border-zinc-200/80 flex items-center justify-between gap-2">
+                            <span className="font-[family-name:var(--font-geist-mono)] text-[11px] font-semibold uppercase tracking-wider text-zinc-700">
+                              {ch.section}
+                            </span>
+                            <span className="text-[11px] text-zinc-500">
+                              {ch.reason}
+                            </span>
+                          </div>
+                          <div className="grid md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-zinc-200/80">
+                            <div className="p-4 bg-rose-50/30">
+                              <p className="text-[10px] font-semibold uppercase tracking-wider text-rose-600 mb-1">
+                                Before
+                              </p>
+                              <p className="text-xs text-zinc-700 leading-relaxed">
+                                {ch.before}
+                              </p>
+                            </div>
+                            <div className="p-4 bg-emerald-50/30">
+                              <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 mb-1">
+                                After (ATS Optimized)
+                              </p>
+                              <p className="text-xs text-zinc-900 font-medium leading-relaxed">
+                                {ch.after}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {/* Outreach Pack: Cover Letter + Recruiter Cold DM */}
+                <div className="grid lg:grid-cols-2 gap-6">
+                  <div className="bg-white rounded-2xl border border-zinc-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-6">
+                    <div className="flex items-center justify-between mb-3">
+                      <h3 className="text-base font-semibold text-zinc-950 tracking-tight flex items-center gap-2">
+                        <FileText className="h-4 w-4 text-zinc-700" />
+                        <span>Tailored Cover Letter</span>
+                      </h3>
+                      <button
+                        onClick={() =>
+                          copyToClipboard(tailorData.coverLetter || "", "cover")
+                        }
+                        className="inline-flex items-center gap-1 text-xs font-medium text-zinc-600 hover:text-zinc-950 px-2.5 py-1 rounded-md bg-zinc-100 hover:bg-zinc-200/70 transition cursor-pointer"
+                      >
+                        {copiedKey === "cover" ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-600" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    <p className="text-xs text-zinc-600 whitespace-pre-line leading-relaxed bg-zinc-50/70 p-4 rounded-xl border border-zinc-200/70">
+                      {tailorData.coverLetter}
+                    </p>
+                  </div>
+
+                  <div className="bg-white rounded-2xl border border-zinc-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-6">
+                    <div className="flex items-center justify-between mb-3">
+                      <h3 className="text-base font-semibold text-zinc-950 tracking-tight flex items-center gap-2">
+                        <Send className="h-4 w-4 text-[#021F81]" />
+                        <span>Recruiter Cold DM (LinkedIn / Email)</span>
+                      </h3>
+                      <button
+                        onClick={() =>
+                          copyToClipboard(tailorData.recruiterDm || "", "dm")
+                        }
+                        className="inline-flex items-center gap-1 text-xs font-medium text-zinc-600 hover:text-zinc-950 px-2.5 py-1 rounded-md bg-zinc-100 hover:bg-zinc-200/70 transition cursor-pointer"
+                      >
+                        {copiedKey === "dm" ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-600" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    <p className="text-xs text-zinc-600 whitespace-pre-line leading-relaxed bg-zinc-50/70 p-4 rounded-xl border border-zinc-200/70">
+                      {tailorData.recruiterDm}
+                    </p>
+                  </div>
+                </div>
+              </>
+            ) : null}
           </div>
         )}
       </main>

@@ -75,6 +75,25 @@ export default function EditorPage() {
         });
 
         try {
+          const searchParams = new URLSearchParams(window.location.search);
+          if (searchParams.get("tailored") === "1") {
+            try {
+              const rawTailored = sessionStorage.getItem("achivai_tailored_resume");
+              if (rawTailored) {
+                const tailored = JSON.parse(rawTailored);
+                sessionStorage.removeItem("achivai_resume_id");
+                if (!mounted) return;
+                setFullData({ ...makeEmpty(templateId), ...tailored, _template: templateId });
+                setTemplateName(
+                  tailored.name ? `${tailored.name}'s Tailored Resume` : "Tailored Resume"
+                );
+                setTemplateLayout(templateId.includes("modern") ? "modern" : "classic");
+                setReady(true);
+                return;
+              }
+            } catch {}
+          }
+
           if (templateId === "new") {
             if (!mounted) return;
             setFullData(makeEmpty("new"));

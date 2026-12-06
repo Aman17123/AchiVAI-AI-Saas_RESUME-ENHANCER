@@ -174,7 +174,7 @@ export default function Footer() {
               rel="noopener noreferrer"
               className="text-white underline hover:text-blue-300 font-semibold transition-colors"
             >
-              Aman Nakoti , Aditya Singh
+              Aman Nakoti
             </a>
           </p>
         </div>

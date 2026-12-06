@@ -109,7 +109,7 @@ export default function TestimonialsSection() {
                 <Stars />
               </div>
               <p className="text-gray-700 leading-relaxed text-sm flex-1 mb-6">
-                "{t.quote}"
+                &ldquo;{t.quote}&rdquo;
               </p>
             </div>
 
